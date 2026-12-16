@@ -35,6 +35,7 @@ import {
 import { Task, Member, PortalSettings, MonthlyReport, TaskStatus, TaskStatusHistory, Comment, NotificationItem, ActivityLog, Attachment, Subtask, Project, TaskAssignee, TodoItem, RejectionRecord, UserRole, TaskWatcher, NotificationPreferences, DEFAULT_NOTIFICATION_PREFERENCES, User, ProjectChangeChecklist, ChangeChecklistStatus, ProductionRelease, ReleaseType, ReleaseLifecycleStatus, ReleaseChangeItem, VerificationChecklistItem, ChangeRejectionRecord, ChangeChecklistItem, ReleaseDeletionLog, getChecklistPoints, getChecklistItems, getReleaseItemPoints } from '../types';
 import { formatDate, getTaskAssignees, getTaskAssigneeIds, getTaskAssigneeNames, getTaskEmailRecipients, sanitizeFirestorePayload } from '../utils';
 import { canTransitionToStatus, isSuperAdminEmail } from '../utils/permissions';
+import { requiresBugHotfixClosureChecklist, validateTaskClosureDetailsInput, buildBugHotfixClosureEmailSectionHtml } from '../utils/taskClosure';
 import { MAX_ASSIGNEES } from '../constants';
 
 // Helper to prevent Firestore from hanging forever when offline or unconfigured
@@ -518,6 +519,24 @@ class DBService {
       }
     }
 
+    // Mandatory Bug / Hotfix closure checklist when marking Completed
+    const isCompletingBugOrHotfix =
+      updates.status === 'completed' &&
+      updates.status !== original.status &&
+      requiresBugHotfixClosureChecklist(original);
+
+    if (isCompletingBugOrHotfix) {
+      if (!updates.closureDetails) {
+        throw new Error(
+          'Bug/Hotfix tasks require the closure checklist before marking Completed.'
+        );
+      }
+      const closureValidation = validateTaskClosureDetailsInput(updates.closureDetails);
+      if (!closureValidation.valid) {
+        throw new Error(closureValidation.message);
+      }
+    }
+
     const logUser = userEmail || 'system@company.com';
     const logUserName = userName || 'System';
 
@@ -527,6 +546,17 @@ class DBService {
       updatedDate: new Date().toISOString()
     };
     delete payload.taskId;
+
+    if (isCompletingBugOrHotfix) {
+      const closureValidation = validateTaskClosureDetailsInput(updates.closureDetails!);
+      if (closureValidation.valid) {
+        payload.closureDetails = {
+          ...closureValidation.details,
+          completedBy: logUser,
+          completedAt: new Date().toISOString(),
+        };
+      }
+    }
 
     if (updates.status && updates.status !== original.status) {
       const effectiveComment = (statusComment || (typeof updates.remarks === 'string' ? updates.remarks : '') || '').trim();
@@ -570,7 +600,11 @@ class DBService {
     if (updates.status && updates.status !== original.status) {
       let actionLabel = 'Status Changed';
       if (updates.status === 'uat-rejected') actionLabel = 'UAT Rejected';
-      else if (updates.status === 'completed') actionLabel = 'Task Completed';
+      else if (updates.status === 'completed') {
+        actionLabel = requiresBugHotfixClosureChecklist(original)
+          ? 'Bug/Hotfix completion checklist submitted and issue marked Completed.'
+          : 'Task Completed';
+      }
       else if (updates.status === 'prod-deployed') actionLabel = 'Production Deployed';
       else if (updates.status === 'ready-for-production-deploy') actionLabel = 'Ready for Production Deploy';
       else if (updates.status === 'uat-testing') actionLabel = 'UAT Testing Started';
@@ -717,6 +751,17 @@ class DBService {
               </td>
             </tr>
           ` : '';
+
+          // Bug/Hotfix closure block uses payload.closureDetails already persisted to Firestore above.
+          const bugHotfixClosureHtml =
+            updates.status === 'completed' && requiresBugHotfixClosureChecklist(original)
+              ? buildBugHotfixClosureEmailSectionHtml({
+                  closureDetails: payload.closureDetails as Task['closureDetails'],
+                  issueType: original.issueType || 'Task',
+                  assigneeDisplayName: assigneeDisplayName,
+                })
+              : '';
+
           const recipients = getTaskEmailRecipients(original, {
             creatorEmail: original.createdBy,
             extraCc: userEmail ? [userEmail] : [],
@@ -866,6 +911,9 @@ class DBService {
 
                         <!-- Description (if provided) -->
                         ${descriptionHtml}
+
+                        <!-- Bug / Hotfix closure checklist (completed Bug or Hotfix only) -->
+                        ${bugHotfixClosureHtml}
 
                         <!-- Footer -->
                         <tr>

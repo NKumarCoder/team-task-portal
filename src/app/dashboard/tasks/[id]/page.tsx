@@ -35,13 +35,15 @@ import {
   Eye,
   EyeOff
 } from 'lucide-react';
-import { Task, ActivityLog, Subtask, TaskStatus } from '@/types';
+import { Task, ActivityLog, Subtask, TaskStatus, TaskClosureDetails } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { dbService } from '@/services/dbService';
 import IssueTypeBadge from '@/components/tasks/IssueTypeBadge';
 import PriorityBadge from '@/components/tasks/PriorityBadge';
 import StatusBadge from '@/components/tasks/StatusBadge';
 import StatusUpdateModal from '@/components/tasks/StatusUpdateModal';
+import BugHotfixClosureModal from '@/components/tasks/BugHotfixClosureModal';
+import { getStatusChangeIntercept } from '@/utils/taskClosure';
 import CreateTaskDialog from '@/components/tasks/CreateTaskDialog';
 import TaskCommentsSection from '@/components/tasks/TaskCommentsSection';
 import AddCoAssigneePopover from '@/components/ui/AddCoAssigneePopover';
@@ -86,6 +88,7 @@ export default function TaskDetailPage() {
   // Status Change Modal State (for UAT rejection remarks)
   const [statusModalTarget, setStatusModalTarget] = useState<TaskStatus | null>(null);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
+  const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
 
   // Watcher State (Batch 4)
   const [isTogglingWatch, setIsTogglingWatch] = useState(false);
@@ -247,9 +250,14 @@ export default function TaskDetailPage() {
       return;
     }
 
-    if (newStatus === 'uat-rejected') {
+    const intercept = getStatusChangeIntercept(task, newStatus);
+    if (intercept === 'uat-rejection-modal') {
       setStatusModalTarget(newStatus);
       setIsStatusModalOpen(true);
+      return;
+    }
+    if (intercept === 'bug-hotfix-closure-modal') {
+      setIsClosureModalOpen(true);
       return;
     }
 
@@ -267,15 +275,40 @@ export default function TaskDetailPage() {
     const check = canTransitionToStatus(task, targetStatus, user);
     if (!check.allowed) {
       toast.error(check.reason || 'You do not have permission to transition to this status.');
-      return;
+      throw new Error(check.reason || 'Permission denied');
     }
 
-    try {
-      await dbService.updateTask(task.id, { status: targetStatus }, user?.email || '', user?.displayName || '', comment, user?.role);
-      toast.success(`Status updated to ${TASK_STATUS_CONFIG[targetStatus]?.label || targetStatus}`);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to update status');
+    await dbService.updateTask(task.id, { status: targetStatus }, user?.email || '', user?.displayName || '', comment, user?.role);
+    toast.success(`Status updated to ${TASK_STATUS_CONFIG[targetStatus]?.label || targetStatus}`);
+  };
+
+  const handleConfirmBugHotfixClosure = async (
+    details: Omit<TaskClosureDetails, 'completedBy' | 'completedAt'>
+  ) => {
+    if (!task?.id) return;
+
+    const check = canTransitionToStatus(task, 'completed', user);
+    if (!check.allowed) {
+      toast.error(check.reason || 'You do not have permission to transition to this status.');
+      throw new Error(check.reason || 'Permission denied');
     }
+
+    await dbService.updateTask(
+      task.id,
+      {
+        status: 'completed',
+        closureDetails: {
+          ...details,
+          completedBy: user?.email || '',
+          completedAt: new Date().toISOString(),
+        },
+      },
+      user?.email || '',
+      user?.displayName || '',
+      undefined,
+      user?.role
+    );
+    toast.success('Issue completed with closure checklist');
   };
 
   // Subtask toggle
@@ -1231,6 +1264,15 @@ export default function TaskDetailPage() {
             setStatusModalTarget(null);
           }}
           onConfirm={handleConfirmStatusChange}
+        />
+      )}
+
+      {task && (
+        <BugHotfixClosureModal
+          isOpen={isClosureModalOpen}
+          onClose={() => setIsClosureModalOpen(false)}
+          task={task}
+          onConfirm={handleConfirmBugHotfixClosure}
         />
       )}
     </div>

@@ -19,9 +19,48 @@ service cloud.firestore {
       allow write: if isAuthenticated();
     }
 
+    function isBugOrHotfixIssue(issueType) {
+      return issueType == 'Bug' || issueType == 'Hotfix';
+    }
+
+    function hasValidClosureDetailsMap() {
+      return request.resource.data.closureDetails is map
+        && request.resource.data.closureDetails.keys().hasAll([
+          'rootCauseAnalysis',
+          'implementedSolution',
+          'codePrLink',
+          'unitTestResults',
+          'workAround',
+          'completedBy',
+          'completedAt'
+        ])
+        && request.resource.data.closureDetails.rootCauseAnalysis is string
+        && request.resource.data.closureDetails.rootCauseAnalysis.size() > 0
+        && request.resource.data.closureDetails.implementedSolution is string
+        && request.resource.data.closureDetails.implementedSolution.size() > 0
+        && request.resource.data.closureDetails.codePrLink is string
+        && request.resource.data.closureDetails.codePrLink.size() > 0
+        && request.resource.data.closureDetails.unitTestResults is string
+        && request.resource.data.closureDetails.unitTestResults.size() > 0
+        && request.resource.data.closureDetails.workAround is string
+        && request.resource.data.closureDetails.workAround.size() > 0;
+    }
+
+    function bugHotfixCompletionAllowed() {
+      let issueType = request.resource.data.get('issueType', 'Task');
+      let transitioningToCompleted = request.resource.data.status == 'completed'
+        && resource.data.status != 'completed';
+      return !transitioningToCompleted
+        || !isBugOrHotfixIssue(issueType)
+        || hasValidClosureDetailsMap();
+    }
+
     // Tasks Collection
     match /tasks/{taskId} {
-      allow read, write: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && bugHotfixCompletionAllowed();
+      allow delete: if isAuthenticated();
     }
 
     // Task Comments Collection (Batch 2: Text comments, threaded replies, @mentions)

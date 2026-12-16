@@ -101,7 +101,17 @@ export interface Subtask {
   completedDate?: string; // ISO String
 }
 
-export type IssueType = 'Bug' | 'Task' | 'Story' | 'Epic';
+export type IssueType = 'Bug' | 'Hotfix' | 'Task' | 'Story' | 'Epic';
+
+export interface TaskClosureDetails {
+  rootCauseAnalysis: string;
+  implementedSolution: string;
+  codePrLink: string;
+  unitTestResults: string;
+  workAround: string;
+  completedBy: string;
+  completedAt: string; // ISO date string
+}
 
 export interface TaskAssignee {
   id: string; // Email
@@ -123,7 +133,8 @@ export interface Task {
   projectName: string;
   title: string;
   description: string;
-  issueType?: IssueType; // Bug, Task, Story, Epic (defaults to Task)
+  issueType?: IssueType; // Bug, Hotfix, Task, Story, Epic (defaults to Task)
+  closureDetails?: TaskClosureDetails; // Mandatory for Bug/Hotfix when status is completed
   parentTaskId?: string; // Parent Task ID or Sequence ID (e.g. TASK-000001)
   parentTaskTitle?: string; // Optional cached title of parent task
   qaOwner?: TaskAssignee; // Dedicated QA Owner
