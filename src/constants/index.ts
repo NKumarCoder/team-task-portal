@@ -5,6 +5,7 @@ export const WORKING_HOURS_PER_DAY = 9;
 export const ISSUE_TYPES: { value: IssueType; label: string; icon: string; color: string }[] = [
   { value: 'Task', label: 'Task', icon: 'CheckSquare', color: '#3b82f6' },
   { value: 'Bug', label: 'Bug', icon: 'Bug', color: '#ef4444' },
+  { value: 'Hotfix', label: 'Hotfix', icon: 'Zap', color: '#f97316' },
   { value: 'Story', label: 'Story', icon: 'Bookmark', color: '#10b981' },
   { value: 'Epic', label: 'Epic', icon: 'Layers', color: '#8b5cf6' },
 ];
@@ -29,6 +30,13 @@ export const ISSUE_TYPE_CONFIG: Record<IssueType, {
     badgeBg: 'bg-red-500/10',
     badgeColor: 'text-red-500 dark:text-red-400',
     badgeBorder: 'border-red-500/25'
+  },
+  'Hotfix': {
+    label: 'Hotfix',
+    color: '#f97316',
+    badgeBg: 'bg-orange-500/10',
+    badgeColor: 'text-orange-500 dark:text-orange-400',
+    badgeBorder: 'border-orange-500/25'
   },
   'Story': {
     label: 'Story',

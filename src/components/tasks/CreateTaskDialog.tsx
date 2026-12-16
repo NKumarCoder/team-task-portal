@@ -18,7 +18,7 @@ const taskFormSchema = z.object({
   projectName: z.string().min(1, 'Project Name is required'),
   title: z.string().min(1, 'Task Title is required'),
   description: z.string(),
-  issueType: z.enum(['Bug', 'Task', 'Story', 'Epic']).default('Task'),
+  issueType: z.enum(['Bug', 'Hotfix', 'Task', 'Story', 'Epic']).default('Task'),
   qaOwnerEmail: z.string().optional().default(''),
   parentTaskId: z.string().optional().default(''),
   assigneeEmails: z.array(z.string().email('Invalid email')).min(1, 'At least one assignee is required'),
@@ -683,7 +683,7 @@ export default function CreateTaskDialog({
                         control={control}
                         name="issueType"
                         render={({ field }) => (
-                          <div className="grid grid-cols-4 gap-2">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                             {ISSUE_TYPES.map(type => {
                               const isSelected = (field.value || 'Task') === type.value;
                               return (

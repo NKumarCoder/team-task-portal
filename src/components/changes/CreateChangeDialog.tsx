@@ -499,7 +499,7 @@ export default function CreateChangeDialog({
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-all cursor-pointer shadow-xs shadow-primary/20"
                       >
                         <Layers className="h-3.5 w-3.5" />
-                        <span>+ Select Tasks</span>
+                        <span>Select Tasks</span>
                       </button>
                       <button
                         type="button"
@@ -507,7 +507,7 @@ export default function CreateChangeDialog({
                         className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-accent/40 hover:bg-accent/80 text-foreground text-xs font-semibold transition-colors cursor-pointer border border-card-border"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        <span>+ Add Manual Point</span>
+                        <span>Add Manual Point</span>
                       </button>
                       <button
                         type="button"
@@ -515,7 +515,7 @@ export default function CreateChangeDialog({
                         className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-accent/40 hover:bg-accent/80 text-foreground text-xs font-semibold transition-colors cursor-pointer border border-card-border"
                       >
                         <ListPlus className="h-3.5 w-3.5 text-primary" />
-                        <span>+ Bulk Add Points</span>
+                        <span>Bulk Add Points</span>
                       </button>
                     </div>
                   </div>
@@ -533,7 +533,7 @@ export default function CreateChangeDialog({
                       <Layers className="h-8 w-8 text-muted-foreground/40 mx-auto" />
                       <p className="text-xs font-bold text-foreground">No tasks or points added yet</p>
                       <p className="text-[11px] text-muted-foreground max-w-sm mx-auto">
-                        Click <strong className="text-primary font-semibold">+ Select Tasks</strong> to pick from All Tasks, click <strong className="text-foreground font-semibold">+ Add Manual Point</strong> to enter points manually, or use <strong className="text-primary font-semibold">+ Bulk Add Points</strong> to paste multiple items.
+                        Click <strong className="text-primary font-semibold">Select Tasks</strong> to pick from All Tasks, click <strong className="text-foreground font-semibold">Add Manual Point</strong> to enter points manually, or use <strong className="text-primary font-semibold">Bulk Add Points</strong> to paste multiple items.
                       </p>
                     </div>
                   ) : (

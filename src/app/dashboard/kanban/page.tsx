@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { dbService } from '@/services/dbService';
-import { Task, Member, TaskStatus, TaskPriority } from '@/types';
+import { Task, Member, TaskStatus, TaskPriority, TaskClosureDetails } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
 import { 
   FolderKanban, 
@@ -29,6 +29,8 @@ import IssueTypeBadge from '@/components/tasks/IssueTypeBadge';
 import TaskDetailDrawer from '@/components/tasks/TaskDetailDrawer';
 import CreateTaskDialog from '@/components/tasks/CreateTaskDialog';
 import StatusUpdateModal from '@/components/tasks/StatusUpdateModal';
+import BugHotfixClosureModal from '@/components/tasks/BugHotfixClosureModal';
+import { getStatusChangeIntercept } from '@/utils/taskClosure';
 import { ACTIVE_TASK_STATUS_LIST, TASK_STATUS_CONFIG } from '@/constants';
 import toast from 'react-hot-toast';
 
@@ -69,6 +71,7 @@ export default function KanbanPage() {
   const [statusModalTask, setStatusModalTask] = useState<Task | null>(null);
   const [statusModalTarget, setStatusModalTarget] = useState<TaskStatus | null>(null);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
+  const [isClosureModalOpen, setIsClosureModalOpen] = useState(false);
   const [scrollPosition, setScrollPosition] = useState(0);
   const [maxScrollPosition, setMaxScrollPosition] = useState(0);
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
@@ -172,11 +175,16 @@ export default function KanbanPage() {
       return;
     }
 
-    // If moving to UAT Rejected, mandatory rejection reason modal is required
-    if (status === 'uat-rejected') {
+    const intercept = getStatusChangeIntercept(task, status);
+    if (intercept === 'uat-rejection-modal') {
       setStatusModalTask(task);
       setStatusModalTarget(status);
       setIsStatusModalOpen(true);
+      return;
+    }
+    if (intercept === 'bug-hotfix-closure-modal') {
+      setStatusModalTask(task);
+      setIsClosureModalOpen(true);
       return;
     }
 
@@ -194,22 +202,47 @@ export default function KanbanPage() {
     const permCheck = canTransitionToStatus(statusModalTask, targetStatus, user);
     if (!permCheck.allowed) {
       toast.error(permCheck.reason || 'Permission Denied: You cannot transition this task to this status.');
-      return;
+      throw new Error(permCheck.reason || 'Permission denied');
     }
 
-    try {
-      await dbService.updateTask(
-        statusModalTask.id,
-        { status: targetStatus },
-        user?.email || '',
-        user?.displayName || '',
-        comment,
-        user?.role
-      );
-      toast.success(`Task status updated to ${TASK_STATUS_CONFIG[targetStatus]?.label || targetStatus}`);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update status');
+    await dbService.updateTask(
+      statusModalTask.id,
+      { status: targetStatus },
+      user?.email || '',
+      user?.displayName || '',
+      comment,
+      user?.role
+    );
+    toast.success(`Task status updated to ${TASK_STATUS_CONFIG[targetStatus]?.label || targetStatus}`);
+  };
+
+  const handleConfirmBugHotfixClosure = async (
+    details: Omit<TaskClosureDetails, 'completedBy' | 'completedAt'>
+  ) => {
+    if (!statusModalTask?.id) return;
+
+    const permCheck = canTransitionToStatus(statusModalTask, 'completed', user);
+    if (!permCheck.allowed) {
+      toast.error(permCheck.reason || 'Permission Denied: You cannot transition this task to this status.');
+      throw new Error(permCheck.reason || 'Permission denied');
     }
+
+    await dbService.updateTask(
+      statusModalTask.id,
+      {
+        status: 'completed',
+        closureDetails: {
+          ...details,
+          completedBy: user?.email || '',
+          completedAt: new Date().toISOString(),
+        },
+      },
+      user?.email || '',
+      user?.displayName || '',
+      undefined,
+      user?.role
+    );
+    toast.success('Issue completed with closure checklist');
   };
 
   // Exporter: client-side CSV downloader
@@ -538,6 +571,18 @@ export default function KanbanPage() {
           task={statusModalTask}
           targetStatus={statusModalTarget}
           onConfirm={handleConfirmStatusChange}
+        />
+      )}
+
+      {statusModalTask && (
+        <BugHotfixClosureModal
+          isOpen={isClosureModalOpen}
+          onClose={() => {
+            setIsClosureModalOpen(false);
+            setStatusModalTask(null);
+          }}
+          task={statusModalTask}
+          onConfirm={handleConfirmBugHotfixClosure}
         />
       )}
 
